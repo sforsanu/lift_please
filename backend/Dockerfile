@@ -1,15 +1,23 @@
-
 FROM node:22-alpine
 
-ENV NODE_ENV=production
+ENV NODE_ENV=production \
+    PORT=3000 \
+    HOST=0.0.0.0
+
 WORKDIR /app
 
-COPY package*.json ./
-RUN npm ci --omit=dev && npm cache clean --force
+# Install only the backend workspace dependencies using the root lockfile.
+COPY package.json package-lock.json ./
+COPY backend/package.json ./backend/package.json
+COPY frontend/package.json ./frontend/package.json
 
-COPY --chown=node:node . .
+RUN npm ci --workspace backend --omit=dev \
+    && npm cache clean --force
+
+COPY --chown=node:node backend ./backend
+
 USER node
 
-EXPOSE 5000
+EXPOSE 3000
 
-CMD ["npm", "start"]
+CMD ["npm", "run", "start", "--workspace", "backend"]
