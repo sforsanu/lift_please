@@ -1,58 +1,66 @@
 
-name: Docker Build - Lift Please
+name: Build and Push Lift Please Images to ECR
 
 on:
   push:
-    branches:
-      - dev
-  pull_request:
     branches:
       - dev
   workflow_dispatch:
 
 permissions:
   contents: read
+  id-token: write
+
+env:
+  AWS_REGION: us-east-1
+  AWS_ACCOUNT_ID: "182335083538"
+  ECR_BACKEND_REPOSITORY: lift-please-backend
+  ECR_FRONTEND_REPOSITORY: lift-please-frontend
 
 jobs:
-  build-backend:
-    name: Build Backend Image
+  build-and-push:
+    name: Build and Push Docker Images
     runs-on: ubuntu-latest
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v6
 
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: arn:aws:iam::182335083538:role/ecr_push
+          role-session-name: GitHubActionsLiftPlease
+          aws-region: ${{ env.AWS_REGION }}
+          allowed-account-ids: ${{ env.AWS_ACCOUNT_ID }}
+
+      - name: Verify AWS identity
+        run: aws sts get-caller-identity
+
+      - name: Login to Amazon ECR
+        id: login-ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v4
 
-      - name: Build backend
+      - name: Build and push backend
         uses: docker/build-push-action@v7
         with:
           context: .
           file: backend/Dockerfile
-          push: false
-          tags: lift-please-backend:test
+          push: true
+          tags: ${{ steps.login-ecr.outputs.registry }}/${{ env.ECR_BACKEND_REPOSITORY }}:${{ github.sha }}
           cache-from: type=gha,scope=backend
           cache-to: type=gha,mode=max,scope=backend
 
-  build-frontend:
-    name: Build Frontend Image
-    runs-on: ubuntu-latest
-
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v6
-
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v4
-
-      - name: Build frontend
+      - name: Build and push frontend
         uses: docker/build-push-action@v7
         with:
           context: .
           file: frontend/Dockerfile
-          push: false
-          tags: lift-please-frontend:test
+          push: true
+          tags: ${{ steps.login-ecr.outputs.registry }}/${{ env.ECR_FRONTEND_REPOSITORY }}:${{ github.sha }}
           build-args: |
             VITE_API_URL=/api
             VITE_GOOGLE_CLIENT_ID=${{ vars.VITE_GOOGLE_CLIENT_ID }}
